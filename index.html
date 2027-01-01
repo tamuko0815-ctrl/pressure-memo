@@ -368,15 +368,13 @@
     function exportCsv() {
       const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = [['id','recordedAt','medication','memo','updatedAt'].map(esc).join(','), ...recordsCache.map((r) => [r.id, r.recordedAt, r.medication ? 'イブDX' : '', r.memo, r.updatedAt].map(esc).join(','))];
-      downloadFile(`pressure-memo-${Date.now()}.csv`, '﻿' + rows.join('
-'), 'text/csv;charset=utf-8');
+      downloadFile(`pressure-memo-${Date.now()}.csv`, '﻿' + rows.join(''), 'text/csv;charset=utf-8');
     }
     async function importJson(file) {
       const parsed = JSON.parse(await file.text());
       const incoming = Array.isArray(parsed) ? parsed : parsed.records;
       if (!Array.isArray(incoming)) throw new Error('形式が不正です');
-      const overwrite = confirm('既存データを上書き復元しますか？
-「キャンセル」を選ぶと既存データへ追加（マージ）します。');
+      const overwrite = confirm('既存データを上書き復元しますか？「キャンセル」を選ぶと既存データへ追加（マージ）します。');
       const tx = db.transaction(STORE_RECORDS, 'readwrite'); const store = tx.objectStore(STORE_RECORDS);
       if (overwrite) store.clear();
       incoming.forEach((r) => { if (r?.id && r?.recordedAt) store.put({ id: String(r.id), recordedAt: String(r.recordedAt), memo: String(r.memo || ''), medication: Boolean(r.medication), updatedAt: r.updatedAt || new Date().toISOString() }); });
