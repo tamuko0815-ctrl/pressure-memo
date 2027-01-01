@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>わたしの気圧＆体調メモ</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#1e3a5f" />
+  <script src="./vendor/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --navy: #1e3a5f; --navy-dark: #13263f; --sky: #3b82f6; --sky-soft: #e0f2fe;
+      --lavender: #7c3aed; --lavender-soft: #ede9fe; --bg: #f6f8fc; --card: #ffffff;
+      --text: #1f2937; --muted: #6b7280; --border: #dbe3ee; --danger: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; }
+    .app { max-width: 640px; margin: 0 auto; padding: 14px 14px 84px; }
+    header.app-header { background: linear-gradient(135deg, var(--navy-dark), var(--navy)); color: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+    .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    .sub-meta { font-size: 13px; color: var(--sky-soft); margin-top: 4px; }
+    .btn { border: none; border-radius: 12px; padding: 12px 16px; font-size: 15px; font-weight: 700; cursor: pointer; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--sky); color: #fff; }
+    .btn-navy { background: var(--navy); color: #fff; }
+    .btn-lavender { background: var(--lavender); color: #fff; }
+    .btn-ghost { background: #eef2ff; color: var(--navy-dark); }
+    .btn-danger { background: #fee2e2; color: var(--danger); }
+    .btn-sm { min-height: 38px; padding: 8px 12px; font-size: 13px; }
+    .banner { border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; font-weight: 600; display: none; }
+    .banner.offline { display: block; background: var(--lavender-soft); color: #4c1d95; border: 1px solid #c4b5fd; }
+    .banner.error { display: block; background: #fef2f2; color: var(--danger); border: 1px solid #fecaca; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+    .card-title { font-size: 15px; font-weight: 700; color: var(--navy); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px; }
+    .kpi { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val { font-size: 20px; font-weight: 800; color: var(--navy-dark); }
+    .range-tabs { display: flex; gap: 6px; }
+    .range-tab { border: 1px solid var(--border); background: #fff; color: var(--navy); border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .range-tab.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .chart-wrap { position: relative; height: 320px; width: 100%; }
+    .legend-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .marker-detail { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--lavender-soft); color: #3b0764; font-size: 14px; display: none; }
+    label.field-label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    input[type="datetime-local"], textarea { width: 100%; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 15px; font-family: inherit; margin-bottom: 10px; background: #fff; }
+    textarea { min-height: 76px; resize: vertical; }
+    .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .record-item { border-top: 1px solid var(--border); padding: 12px 0; }
+    .record-item:first-child { border-top: none; padding-top: 0; }
+    .record-time { font-size: 13px; color: var(--muted); font-weight: 700; }
+    .badge-med { display: inline-block; background: var(--lavender-soft); color: var(--lavender); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 6px; }
+    .record-memo { margin: 6px 0 8px; white-space: pre-wrap; }
+    .record-actions { display: flex; gap: 8px; }
+    .backup-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--navy-dark); color: #fff; padding: 12px 16px; border-radius: 14px; font-size: 14px; font-weight: 700; display: none; align-items: center; gap: 12px; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
+    .toast button { background: var(--sky-soft); color: var(--navy-dark); border: none; border-radius: 8px; padding: 4px 10px; font-weight: 800; cursor: pointer; }
+    dialog { border: none; border-radius: 16px; padding: 18px; max-width: 480px; width: calc(100% - 28px); box-shadow: 0 12px 36px rgba(0,0,0,0.25); }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="header-top">
+        <div>
+          <h1>わたしの気圧＆体調メモ</h1>
+          <div class="sub-meta">現在地：北九州市門司区（JST）</div>
+          <div class="sub-meta" id="lastUpdatedText">最終更新：未取得</div>
+        </div>
+        <button id="refreshBtn" class="btn btn-primary btn-sm" type="button">手動更新</button>
+      </div>
+    </header>
+    <div id="offlineBanner" class="banner offline">オフライン中です。保存済みの記録と直近の気圧データを表示しています。</div>
+    <div id="errorBanner" class="banner error"></div>
+    <section class="card">
+      <div class="card-title">
+        <span>気圧グラフ</span>
+        <div class="range-tabs" role="tablist" aria-label="表示期間">
+          <button class="range-tab active" data-hours="24" type="button">24h</button>
+          <button class="range-tab" data-hours="48" type="button">48h</button>
+          <button class="range-tab" data-hours="72" type="button">72h</button>
+        </div>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">現在の海面更正気圧</div><div class="kpi-val" id="kpiPressure">-- hPa</div></div>
+        <div class="kpi"><div class="kpi-label">気圧傾向</div><div class="kpi-val" id="kpiTrend">--</div></div>
+        <div class="kpi"><div class="kpi-label">3時間前との差</div><div class="kpi-val" id="kpiDiff3h">--</div></div>
+        <div class="kpi"><div class="kpi-label">6時間前との差</div><div class="kpi-val" id="kpiDiff6h">--</div></div>
+      </div>
+      <div class="chart-wrap"><canvas id="pressureChart"></canvas></div>
+      <div id="markerDetail" class="marker-detail"></div>
+      <div class="legend-note">
+        背景：空色＝過去（実線）／薄紫＝予報（破線）｜緑破線：1013hPa、紫破線：1000hPa、赤縦線：現在時刻、濃紺縦線：0:00境界、●：体調メモ、◆：イブDX服薬<br />
+        ※気圧データはOpen-Meteoの気象モデルによる推定値であり、観測所の実測値ではありません。
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span>今日の体調記録・服薬</span></div>
+      <label class="field-label" for="recordDatetime">記録日時</label>
+      <input type="datetime-local" id="recordDatetime" />
+      <label class="field-label" for="memoInput">体調メモ（任意）</label>
+      <textarea id="memoInput" placeholder="例：こめかみがズキズキする、少し眠気あり"></textarea>
+      <div class="action-row">
+        <button id="saveMemoBtn" class="btn btn-navy" type="button">メモを保存</button>
+        <button id="takeEveBtn" class="btn btn-lavender" type="button">イブDXを飲んだ</button>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span>記録履歴</span><span id="recordCount" style="font-size:13px;color:var(--muted);">0件</span></div>
+      <div id="recordList"></div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span>バックアップ・復元（端末内完結）</span></div>
+      <div class="backup-row">
+        <button id="exportJsonBtn" class="btn btn-ghost btn-sm" type="button">JSON書き出し</button>
+        <button id="exportCsvBtn" class="btn btn-ghost btn-sm" type="button">CSV書き出し（BOM付）</button>
+        <label class="btn btn-ghost btn-sm" style="cursor:pointer;">JSON復元<input id="importJsonInput" type="file" accept="application/json,.json" hidden /></label>
+      </div>
+    </section>
+  </div>
+  <dialog id="editDialog">
+    <form method="dialog" id="editForm">
+      <h3 style="margin:0 0 12px;color:var(--navy);">記録を編集</h3>
+      <input type="hidden" id="editId" />
+      <label class="field-label" for="editDatetime">記録日時</label>
+      <input type="datetime-local" id="editDatetime" required />
+      <label class="field-label" for="editMemo">体調メモ</label>
+      <textarea id="editMemo"></textarea>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;font-weight:700;"><input type="checkbox" id="editMedication" />イブDX服薬あり</label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" id="cancelEditBtn" class="btn btn-ghost btn-sm">キャンセル</button>
+        <button type="submit" class="btn btn-navy btn-sm">更新する</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast"><span id="toastText"></span><button id="toastUndoBtn" type="button" style="display:none;">取り消す</button></div>
+  <script>
+    const DB_NAME = '気圧体調メモDB', DB_VERSION = 1, STORE_RECORDS = 'records', STORE_CACHE = 'pressure_cache';
+    const MOJI_LAT = 33.94, MOJI_LON = 130.96;
+    let db = null, chart = null, rangeHours = 24, pressureSeries = [], recordsCache = [], lastUndoAction = null, toastTimer = null;
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains(STORE_RECORDS)) { const s = d.createObjectStore(STORE_RECORDS, { keyPath: 'id' }); s.createIndex('recordedAt', 'recordedAt'); }
+          if (!d.objectStoreNames.contains(STORE_CACHE)) { d.createObjectStore(STORE_CACHE, { keyPath: 'key' }); }
+        };
+        req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+      });
+    }
+    function txStore(storeName, mode, fn) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, mode); const req = fn(tx.objectStore(storeName));
+        req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+      });
+    }
+    function toLocalInputValue(date = new Date()) {
+      const p = (n) => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${p(date.getMonth()+1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
+    }
+    function formatJpDateTime(iso) {
+      return new Date(iso).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+    function showToast(message, undoFn = null) {
+      const toast = document.getElementById('toast'), text = document.getElementById('toastText'), undoBtn = document.getElementById('toastUndoBtn');
+      text.textContent = message; lastUndoAction = undoFn; undoBtn.style.display = undoFn ? 'inline-block' : 'none'; toast.style.display = 'flex';
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.style.display = 'none'; lastUndoAction = null; }, 4500);
+    }
+    function updateNetworkUI() {
+      const offline = !navigator.onLine;
+      document.getElementById('offlineBanner').style.display = offline ? 'block' : 'none';
+      document.getElementById('refreshBtn').disabled = offline;
+    }
+    function showError(msg) { const el = document.getElementById('errorBanner'); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+    async function fetchPressure(forceNetwork = false) {
+      updateNetworkUI();
+      const cached = await txStore(STORE_CACHE, 'readonly', (s) => s.get('moji_latest')).catch(() => null);
+      if (!forceNetwork && cached && cached.series?.length) {
+        pressureSeries = cached.series;
+        document.getElementById('lastUpdatedText').textContent = `最終更新：${formatJpDateTime(cached.updatedAt)}`;
+        renderPressureKPIs(); renderChart();
+      }
+      if (!navigator.onLine) { if (!cached) showError('オフラインのため気圧データを取得できません。'); return; }
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${MOJI_LAT}&longitude=${MOJI_LON}&hourly=pressure_msl&past_days=3&forecast_days=1&timezone=Asia%2FTokyo`;
+      try {
+        const res = await fetch(url, { signal: controller.signal }); clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const times = data.hourly?.time || [], values = data.hourly?.pressure_msl || [];
+        const series = times.map((t, i) => ({ time: t, pressure: values[i] })).filter((p) => typeof p.pressure === 'number');
+        const updatedAt = new Date().toISOString();
+        await txStore(STORE_CACHE, 'readwrite', (s) => s.put({ key: 'moji_latest', updatedAt, series }));
+        pressureSeries = series; showError('');
+        document.getElementById('lastUpdatedText').textContent = `最終更新：${formatJpDateTime(updatedAt)}`;
+        renderPressureKPIs(); renderChart();
+      } catch (err) {
+        clearTimeout(timer);
+        const reason = err.name === 'AbortError' ? '取得タイムアウト' : '通信エラー';
+        const lastLabel = cached?.updatedAt ? `（最終成功：${formatJpDateTime(cached.updatedAt)}）` : '';
+        showError(`気圧データの取得に失敗しました（${reason}）${lastLabel}。保存済みデータを保持しています。`);
+        if (cached?.series?.length && !pressureSeries.length) {
+          pressureSeries = cached.series;
+          document.getElementById('lastUpdatedText').textContent = `最終更新：${formatJpDateTime(cached.updatedAt)}`;
+          renderPressureKPIs(); renderChart();
+        }
+      }
+    }
+    function renderPressureKPIs() {
+      if (!pressureSeries.length) return;
+      const nowMs = Date.now(); let closestIdx = 0, minDiff = Infinity;
+      pressureSeries.forEach((p, i) => { const d = Math.abs(new Date(p.time).getTime() - nowMs); if (d < minDiff) { minDiff = d; closestIdx = i; } });
+      const cur = pressureSeries[closestIdx].pressure;
+      document.getElementById('kpiPressure').textContent = `${cur.toFixed(1)} hPa`;
+      const d3 = cur - pressureSeries[Math.max(0, closestIdx - 3)].pressure;
+      const d6 = cur - pressureSeries[Math.max(0, closestIdx - 6)].pressure;
+      document.getElementById('kpiDiff3h').textContent = `${d3 >= 0 ? '+' : ''}${d3.toFixed(1)} hPa`;
+      document.getElementById('kpiDiff6h').textContent = `${d6 >= 0 ? '+' : ''}${d6.toFixed(1)} hPa`;
+      document.getElementById('kpiTrend').textContent = d3 <= -1.5 ? '下降' : d3 >= 1.5 ? '上昇' : '横ばい';
+    }
+    const pressureDecorPlugin = {
+      id: 'pressureDecorPlugin',
+      beforeDatasetsDraw(chartInstance) {
+        const { ctx, chartArea, scales } = chartInstance;
+        if (!chartArea || !scales.x) return;
+        const labels = chartInstance.data.labels || []; if (!labels.length) return;
+        const nowMs = Date.now(); let nowIdx = 0, best = Infinity;
+        labels.forEach((lbl, i) => { const d = Math.abs(new Date(lbl).getTime() - nowMs); if (d < best) { best = d; nowIdx = i; } });
+        const nowX = Math.max(chartArea.left, Math.min(chartArea.right, scales.x.getPixelForValue(nowIdx)));
+        ctx.save();
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.07)'; ctx.fillRect(chartArea.left, chartArea.top, nowX - chartArea.left, chartArea.bottom - chartArea.top);
+        ctx.fillStyle = 'rgba(124, 58, 237, 0.08)'; ctx.fillRect(nowX, chartArea.top, chartArea.right - nowX, chartArea.bottom - chartArea.top);
+        ctx.restore();
+      },
+      afterDatasetsDraw(chartInstance) {
+        const { ctx, chartArea, scales } = chartInstance;
+        if (!chartArea || !scales.x || !scales.y) return;
+        const labels = chartInstance.data.labels || [];
+        const drawH = (hpa, color) => {
+          const y = scales.y.getPixelForValue(hpa);
+          if (y < chartArea.top || y > chartArea.bottom) return;
+          ctx.save(); ctx.beginPath(); ctx.setLineDash([6, 6]); ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+          ctx.moveTo(chartArea.left, y); ctx.lineTo(chartArea.right, y); ctx.stroke(); ctx.restore();
+        };
+        drawH(1013, '#16a34a'); drawH(1000, '#7c3aed');
+        const nowMs = Date.now(); let nowIdx = 0, best = Infinity;
+        labels.forEach((lbl, i) => {
+          const d = Math.abs(new Date(lbl).getTime() - nowMs); if (d < best) { best = d; nowIdx = i; }
+          if (lbl.endsWith('T00:00')) {
+            const x = scales.x.getPixelForValue(i);
+            ctx.save(); ctx.beginPath(); ctx.strokeStyle = 'rgba(19, 38, 63, 0.45)'; ctx.lineWidth = 1.6;
+            ctx.moveTo(x, chartArea.top); ctx.lineTo(x, chartArea.bottom); ctx.stroke();
+            ctx.fillStyle = '#13263f'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'left';
+            ctx.fillText(`${lbl.slice(5, 10)} 0:00`, x + 4, chartArea.top + 14); ctx.restore();
+          }
+        });
+        const nowX = scales.x.getPixelForValue(nowIdx);
+        ctx.save(); ctx.beginPath(); ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2;
+        ctx.moveTo(nowX, chartArea.top); ctx.lineTo(nowX, chartArea.bottom); ctx.stroke(); ctx.restore();
+      }
+    };
+    function renderChart() {
+      if (!pressureSeries.length || typeof Chart === 'undefined') return;
+      const nowMs = Date.now(), windowStart = nowMs - rangeHours * 3600 * 1000, windowEnd = nowMs + 24 * 3600 * 1000;
+      const sliced = pressureSeries.filter((p) => { const t = new Date(p.time).getTime(); return t >= windowStart && t <= windowEnd; });
+      const labels = sliced.map((p) => p.time);
+      const pastData = sliced.map((p) => (new Date(p.time).getTime() <= nowMs ? p.pressure : null));
+      const forecastData = sliced.map((p) => (new Date(p.time).getTime() >= nowMs ? p.pressure : null));
+      const memoPoints = [], medPoints = [];
+      recordsCache.forEach((r) => {
+        const rMs = new Date(r.recordedAt).getTime();
+        if (rMs < windowStart || rMs > windowEnd) return;
+        let nearIdx = 0, minD = Infinity;
+        sliced.forEach((p, i) => { const d = Math.abs(new Date(p.time).getTime() - rMs); if (d < minD) { minD = d; nearIdx = i; } });
+        const baseY = sliced[nearIdx]?.pressure; if (typeof baseY !== 'number') return;
+        if (r.memo) memoPoints.push({ x: nearIdx, y: baseY + 1.2, record: r });
+        if (r.medication) medPoints.push({ x: nearIdx, y: baseY - 1.2, record: r });
+      });
+      const ctx = document.getElementById('pressureChart').getContext('2d');
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line', plugins: [pressureDecorPlugin],
+        data: {
+          labels,
+          datasets: [
+            { label: '過去気圧', data: pastData, borderColor: '#2563eb', borderWidth: 2.5, pointRadius: 0, spanGaps: false },
+            { label: '予報気圧', data: forecastData, borderColor: '#2563eb', borderDash: [6, 5], borderWidth: 2, pointRadius: 0, spanGaps: false },
+            { type: 'scatter', label: '体調メモ', data: memoPoints, backgroundColor: '#0ea5e9', pointRadius: 6 },
+            { type: 'scatter', label: 'イブDX服薬', data: medPoints, backgroundColor: '#7c3aed', pointStyle: 'rectRot', pointRadius: 7 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          onClick(_, elements) {
+            const detail = document.getElementById('markerDetail');
+            const hit = elements.find((el) => el.datasetIndex === 2 || el.datasetIndex === 3);
+            if (!hit) return;
+            const r = chart.data.datasets[hit.datasetIndex].data[hit.index].record;
+            detail.style.display = 'block';
+            detail.innerHTML = `<strong>${formatJpDateTime(r.recordedAt)}</strong> ${r.medication ? '［イブDX服薬］' : ''}<br />${r.memo ? r.memo.replace(/</g, '&lt;') : '（メモなし）'}`;
+          },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: {
+              maxTicksLimit: rangeHours === 24 ? 6 : 8,
+              font: (c) => labels[c.index]?.endsWith('T00:00') ? { weight: '700', size: 12 } : { size: 11 },
+              color: (c) => labels[c.index]?.endsWith('T00:00') ? '#13263f' : '#6b7280',
+              callback: (v) => { const lbl = labels[v]; return !lbl ? '' : lbl.endsWith('T00:00') ? `${lbl.slice(5,10)} 0:00` : lbl.slice(11,16); }
+            }},
+            y: { suggestedMin: 992, suggestedMax: 1026 }
+          }
+        }
+      });
+    }
+    async function loadRecords() {
+      const list = await txStore(STORE_RECORDS, 'readonly', (s) => s.getAll());
+      recordsCache = list.sort((a, b) => new Date(b.recordedAt) - new Date(a.recordedAt));
+      renderRecords(); renderChart();
+    }
+    function renderRecords() {
+      const container = document.getElementById('recordList');
+      document.getElementById('recordCount').textContent = `${recordsCache.length}件`;
+      if (!recordsCache.length) { container.innerHTML = '<div style="color:var(--muted);font-size:14px;">まだ記録はありません。</div>'; return; }
+      container.innerHTML = recordsCache.map((r) => `
+        <div class="record-item">
+          <div class="record-time">${formatJpDateTime(r.recordedAt)}${r.medication ? '<span class="badge-med">イブDX</span>' : ''}</div>
+          <div class="record-memo">${r.memo ? r.memo.replace(/</g, '&lt;') : '<span style="color:var(--muted);">メモなし</span>'}</div>
+          <div class="record-actions">
+            <button class="btn btn-ghost btn-sm" onclick="openEdit('${r.id}')">編集</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteRecord('${r.id}')">削除</button>
+          </div>
+        </div>`).join('');
+    }
+    async function saveRecord({ memo = '', medication = false, recordedAt = new Date().toISOString() }) {
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+      const record = { id, recordedAt, memo: memo.trim(), medication, updatedAt: new Date().toISOString() };
+      await txStore(STORE_RECORDS, 'readwrite', (s) => s.put(record));
+      await loadRecords();
+      showToast(medication ? 'イブDXを保存しました' : '体調メモを保存しました', async () => {
+        await txStore(STORE_RECORDS, 'readwrite', (s) => s.delete(id)); await loadRecords();
+      });
+    }
+    window.openEdit = (id) => {
+      const r = recordsCache.find((item) => item.id === id); if (!r) return;
+      document.getElementById('editId').value = r.id;
+      document.getElementById('editDatetime').value = toLocalInputValue(new Date(r.recordedAt));
+      document.getElementById('editMemo').value = r.memo || '';
+      document.getElementById('editMedication').checked = Boolean(r.medication);
+      document.getElementById('editDialog').showModal();
+    };
+    window.deleteRecord = async (id) => {
+      const target = recordsCache.find((item) => item.id === id);
+      if (!target || !confirm('この記録を削除しますか？')) return;
+      await txStore(STORE_RECORDS, 'readwrite', (s) => s.delete(id));
+      await loadRecords();
+      showToast('記録を削除しました', async () => { await txStore(STORE_RECORDS, 'readwrite', (s) => s.put(target)); await loadRecords(); });
+    };
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime }); const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+    }
+    function exportJson() {
+      downloadFile(`pressure-memo-${Date.now()}.json`, JSON.stringify({ app: 'わたしの気圧＆体調メモ', version: '1.2', exportedAt: new Date().toISOString(), records: recordsCache }, null, 2), 'application/json');
+    }
+    function exportCsv() {
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['id','recordedAt','medication','memo','updatedAt'].map(esc).join(','), ...recordsCache.map((r) => [r.id, r.recordedAt, r.medication ? 'イブDX' : '', r.memo, r.updatedAt].map(esc).join(','))];
+      downloadFile(`pressure-memo-${Date.now()}.csv`, '﻿' + rows.join('
+'), 'text/csv;charset=utf-8');
+    }
+    async function importJson(file) {
+      const parsed = JSON.parse(await file.text());
+      const incoming = Array.isArray(parsed) ? parsed : parsed.records;
+      if (!Array.isArray(incoming)) throw new Error('形式が不正です');
+      const overwrite = confirm('既存データを上書き復元しますか？
+「キャンセル」を選ぶと既存データへ追加（マージ）します。');
+      const tx = db.transaction(STORE_RECORDS, 'readwrite'); const store = tx.objectStore(STORE_RECORDS);
+      if (overwrite) store.clear();
+      incoming.forEach((r) => { if (r?.id && r?.recordedAt) store.put({ id: String(r.id), recordedAt: String(r.recordedAt), memo: String(r.memo || ''), medication: Boolean(r.medication), updatedAt: r.updatedAt || new Date().toISOString() }); });
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+      await loadRecords(); showToast(`${incoming.length}件のデータを復元しました`);
+    }
+    document.addEventListener('DOMContentLoaded', async () => {
+      db = await openDB();
+      document.getElementById('recordDatetime').value = toLocalInputValue();
+      document.querySelectorAll('.range-tab').forEach((btn) => btn.addEventListener('click', () => {
+        document.querySelectorAll('.range-tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active'); rangeHours = Number(btn.dataset.hours); renderChart();
+      }));
+      document.getElementById('refreshBtn').addEventListener('click', () => fetchPressure(true));
+      document.getElementById('saveMemoBtn').addEventListener('click', async () => {
+        const dt = document.getElementById('recordDatetime').value, memo = document.getElementById('memoInput').value;
+        await saveRecord({ memo, medication: false, recordedAt: dt ? new Date(dt).toISOString() : new Date().toISOString() });
+        document.getElementById('memoInput').value = ''; document.getElementById('recordDatetime').value = toLocalInputValue();
+      });
+      const eveBtn = document.getElementById('takeEveBtn');
+      eveBtn.addEventListener('click', async () => {
+        if (eveBtn.disabled) return; eveBtn.disabled = true;
+        await saveRecord({ memo: document.getElementById('memoInput').value, medication: true, recordedAt: new Date().toISOString() });
+        document.getElementById('memoInput').value = ''; setTimeout(() => { eveBtn.disabled = false; }, 1500);
+      });
+      document.getElementById('cancelEditBtn').addEventListener('click', () => { if (confirm('変更を破棄しますか？')) document.getElementById('editDialog').close(); });
+      document.getElementById('editForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await txStore(STORE_RECORDS, 'readwrite', (s) => s.put({
+          id: document.getElementById('editId').value,
+          recordedAt: new Date(document.getElementById('editDatetime').value).toISOString(),
+          memo: document.getElementById('editMemo').value.trim(),
+          medication: document.getElementById('editMedication').checked,
+          updatedAt: new Date().toISOString()
+        }));
+        document.getElementById('editDialog').close(); await loadRecords(); showToast('記録を更新しました');
+      });
+      document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+      document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+      document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0]; if (!file) return;
+        try { await importJson(file); } catch { showError('JSONファイルの読み込みに失敗しました。形式を確認してください。'); }
+        e.target.value = '';
+      });
+      document.getElementById('toastUndoBtn').addEventListener('click', async () => {
+        if (lastUndoAction) { await lastUndoAction(); document.getElementById('toast').style.display = 'none'; lastUndoAction = null; }
+      });
+      window.addEventListener('online', updateNetworkUI); window.addEventListener('offline', updateNetworkUI);
+      if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); }); }
+      await loadRecords(); await fetchPressure(false);
+    });
+  </script>
+</body>
+</html>
